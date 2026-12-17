@@ -70,7 +70,7 @@ exec 3<&0
     case "$line" in
       *ring*)
         echo "[phone] ringing chris (test)"
-        asterisk -rx "channel originate PJSIP/chris extension s@sifis-test" || true ;;
+        asterisk -rx "channel originate Local/s@ring-chris extension s@sifis-test" || true ;;
       *) echo "[phone] ignored stdin command" ;;
     esac
   done
