@@ -55,6 +55,7 @@ class Sifis:
         self.voice_replies = opts.get("voice_replies", True)
         self.alerts = []  # recent alerts from Home Assistant, waiting for Chris to answer the call
         self.alerts_lock = threading.Lock()
+        self.speech_cache = {}  # announcement text -> 8 kHz call audio, made ahead of time
         self.toolbox = Toolbox(self.ha, self.memory, self.request_confirmation)
         tz = self.ha.config().get("time_zone", "UTC")
         self.brain = Brain(
@@ -206,11 +207,18 @@ class Sifis:
                            if a["tag"] != alert["tag"] and time.time() - a["time"] < ALERT_FRESH_SEC]
             self.alerts.append(alert)
         log(f"alert received: {alert['tag'] or alert['title']}")
+        with self.alerts_lock:
+            upcoming = self.alert_speech(self.alerts)
+        threading.Thread(target=self.prepare_speech, args=(upcoming,), daemon=True).start()
         if self.chat_id:
             try:
                 self.tg.send(self.chat_id, f"🚨 {alert['title']}\n{alert['message']}\n(calling you now)")
             except Exception as e:
                 log(f"couldn't post the alert to Telegram: {type(e).__name__}")
+
+    def cached_speech(self, text):
+        with self.alerts_lock:
+            return self.speech_cache.pop(text, None)
 
     def alert_answered(self):
         """Chris picked up an alert call: count it as "I'm on it" and say what's wrong."""
@@ -226,14 +234,30 @@ class Sifis:
                 log(f"couldn't report the answered call: {type(e).__name__}: {e}")
             if a["ack"]:
                 threading.Thread(target=self._refire_ack, args=(a["ack"],), daemon=True).start()
-        said = " ".join(f"{a['title']}. {a['message']}" for a in alerts)
+        said = self.alert_speech(alerts)
         what = "; ".join(f"{a['title']}: {a['message']}" for a in alerts)
         with self.brain_lock:
             self.brain.add_note(
                 f"Sifis just phoned the owner about an alert ({what}). The owner answered, which counts as "
                 "\"I'm on it\" and stops the loud alert. They may ask what's going on or what to do.")
         log(f"alert call answered ({len(alerts)} alert(s))")
+        return said
+
+    @staticmethod
+    def alert_speech(alerts):
+        said = " ".join(f"{a['title']}. {a['message']}" for a in alerts)
         return f"It's Sifis, with an alert. {said} I've marked it as you're on it. What do you need?"
+
+    def prepare_speech(self, text):
+        """Make the call audio ahead of time (while the phone rings), so it plays at once."""
+        try:
+            audio = voice.to_pcm8k(self.ha.text_to_speech(
+                self.tts_engine, text, self.tts_language, self.tts_voice, self.say_name))
+        except Exception as e:
+            log(f"couldn't prepare the alert speech: {type(e).__name__}: {e}")
+            return
+        with self.alerts_lock:
+            self.speech_cache = {text: audio}  # only the latest announcement is kept
 
     def _refire_ack(self, ack):
         # The automation that raised the alert starts waiting for "I'm on it" only after

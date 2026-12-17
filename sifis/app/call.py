@@ -115,8 +115,11 @@ class Call:
 
     def say(self, text):
         s = self.sifis
-        audio = s.ha.text_to_speech(s.tts_engine, text, s.tts_language, s.tts_voice, s.say_name)
-        self.play(voice.to_pcm8k(audio))
+        pcm = s.cached_speech(text) if hasattr(s, "cached_speech") else None
+        if pcm is None:
+            audio = s.ha.text_to_speech(s.tts_engine, text, s.tts_language, s.tts_voice, s.say_name)
+            pcm = voice.to_pcm8k(audio)
+        self.play(pcm)
 
     def _drain(self):
         while True:
