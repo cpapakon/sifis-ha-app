@@ -1,0 +1,19 @@
+configuration:
+  telegram_bot_token:
+    name: Telegram bot token
+    description: The token @BotFather gave you.
+  anthropic_api_key:
+    name: Claude API key
+    description: An API key from platform.claude.com (starts with sk-ant-).
+  allowed_telegram_user_id:
+    name: Your Telegram user ID
+    description: Sifis answers only this account. Leave 0, message the bot, and it replies with your ID.
+  home_name:
+    name: Home name
+    description: What Sifis calls the house.
+  model:
+    name: Claude model
+    description: The Claude model Sifis uses.
+  effort:
+    name: Effort
+    description: How hard Claude thinks before answering. Low is fastest and cheapest.

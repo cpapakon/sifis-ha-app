@@ -1,0 +1,142 @@
+"""Sifis: a Telegram chat front end for Home Assistant, powered by Claude."""
+
+import json
+import os
+import secrets
+import sys
+import time
+
+from brain import Brain
+from ha import HomeAssistant
+from memory import Memory
+from telegram import Telegram
+from tools import Toolbox
+
+OPTIONS_PATH = os.environ.get("SIFIS_OPTIONS", "/data/options.json")
+CONFIRM_TTL = 5 * 60
+
+
+def log(msg):
+    print(f"[sifis] {msg}", flush=True)
+
+
+def load_options():
+    with open(OPTIONS_PATH) as f:
+        opts = json.load(f)
+    missing = [k for k in ("telegram_bot_token", "anthropic_api_key") if not opts.get(k)]
+    if missing:
+        log(f"Set {', '.join(missing)} in the app's Configuration tab, then restart the app.")
+        sys.exit(1)
+    return opts
+
+
+class Sifis:
+    def __init__(self, opts):
+        self.owner = int(opts.get("allowed_telegram_user_id") or 0)
+        self.tg = Telegram(opts["telegram_bot_token"])
+        self.ha = HomeAssistant()
+        self.memory = Memory()
+        self.pending = {}  # confirm id -> action waiting for the owner's tap
+        self.chat_id = None
+        self.toolbox = Toolbox(self.ha, self.memory, self.request_confirmation)
+        tz = self.ha.config().get("time_zone", "UTC")
+        self.brain = Brain(
+            api_key=opts["anthropic_api_key"],
+            model=opts.get("model") or "claude-opus-5-5",
+            effort=opts.get("effort") or "low",
+            home_name=opts.get("home_name") or "the house",
+            tz=tz,
+            toolbox=self.toolbox,
+            memory=self.memory,
+        )
+
+    # --- confirmations ------------------------------------------------------
+
+    def request_confirmation(self, entity_id, service, data, label):
+        cid = secrets.token_hex(6)
+        self.pending[cid] = {"entity_id": entity_id, "service": service, "data": data,
+                             "label": label, "expires": time.time() + CONFIRM_TTL}
+        extra = f" {json.dumps(data)}" if data else ""
+        words = service.replace("_", " ")
+        self.tg.send(self.chat_id, f"Confirm: {words} {label}?{extra}",
+                     buttons=[[{"text": "Confirm", "callback_data": f"ok:{cid}"},
+                               {"text": "Cancel", "callback_data": f"no:{cid}"}]])
+
+    def on_callback(self, cq):
+        user = cq.get("from", {}).get("id")
+        msg = cq.get("message") or {}
+        if user != self.owner:
+            self.tg.answer_callback(cq["id"], "Not allowed.")
+            log(f"ignored button press from user {user}")
+            return
+        verb, _, cid = (cq.get("data") or "").partition(":")
+        action = self.pending.pop(cid, None)
+        chat, mid = msg.get("chat", {}).get("id"), msg.get("message_id")
+        if not action or action["expires"] < time.time():
+            self.tg.answer_callback(cq["id"], "Expired")
+            self.tg.edit(chat, mid, (msg.get("text") or "") + "\n(expired; ask again)")
+            return
+        what = f"{action['service'].replace('_', ' ')} {action['label']}"
+        if verb != "ok":
+            self.tg.answer_callback(cq["id"], "Cancelled")
+            self.tg.edit(chat, mid, f"Cancelled: {what}")
+            self.brain.add_note(f"The owner cancelled: {what}.")
+            return
+        try:
+            # Re-check the rules at the moment of execution; the tap only approves.
+            decision, reason = self.toolbox.check_action(
+                action["entity_id"], action["service"], action["data"])
+            if decision == "refuse":
+                raise RuntimeError(reason)
+            result = self.toolbox.execute(action["entity_id"], action["service"], action["data"])
+            self.tg.answer_callback(cq["id"], "Done")
+            self.tg.edit(chat, mid, f"Done: {what} (now {result['state_now']})")
+            self.brain.add_note(f"The owner confirmed and it ran: {what}; state now {result['state_now']}.")
+            log(f"confirmed {action['entity_id']} {action['service']}")
+        except Exception as e:
+            self.tg.answer_callback(cq["id"], "Failed")
+            self.tg.edit(chat, mid, f"Failed: {what} ({e})")
+            self.brain.add_note(f"The owner confirmed {what}, but it failed: {e}.")
+
+    # --- messages -----------------------------------------------------------
+
+    def on_message(self, m):
+        user = m.get("from", {}).get("id")
+        chat = m["chat"]["id"]
+        if self.owner == 0:
+            self.tg.send(chat, f"Sifis isn't set up yet. Your Telegram user ID is {user}. "
+                               "Put it in the Sifis app configuration and restart the app.")
+            log(f"setup mode: message from Telegram user {user}")
+            return
+        if user != self.owner or m["chat"].get("type") != "private":
+            log(f"ignored message from user {user} in chat {chat}")
+            return
+        self.chat_id = chat
+        text = m.get("text")
+        if text is None:
+            self.tg.send(chat, "I can only read text for now; voice notes are coming.")
+            return
+        if text.strip() in ("/start", "/new"):
+            self.brain.reset()
+            self.tg.send(chat, "Fresh start. What do you need?")
+            return
+        self.tg.typing(chat)
+        reply = self.brain.ask(text)
+        self.tg.send(chat, reply)
+
+    def run(self):
+        log("started; waiting for Telegram messages")
+        while True:
+            try:
+                for upd in self.tg.updates():
+                    if "callback_query" in upd:
+                        self.on_callback(upd["callback_query"])
+                    elif "message" in upd:
+                        self.on_message(upd["message"])
+            except Exception as e:
+                log(f"error: {type(e).__name__}: {e}")
+                time.sleep(5)
+
+
+if __name__ == "__main__":
+    Sifis(load_options()).run()
