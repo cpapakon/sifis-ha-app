@@ -1,0 +1,4 @@
+configuration:
+  phone_password:
+    name: Phone password
+    description: The password your phone app uses to sign in as "chris". Letters and digits only, at least 16 characters.

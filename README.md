@@ -13,3 +13,8 @@ Sifis answers from live Home Assistant data using Claude.
    **Your Telegram user ID**, save and restart. Sifis now answers only you.
 
 See [sifis/DOCS.md](sifis/DOCS.md) for what Sifis can and cannot do.
+
+## Apps in this repository
+
+- **Sifis**: the Telegram assistant.
+- **Sifis Phone**: a small phone system (Asterisk), reachable only over Tailscale, so you can call Sifis.
