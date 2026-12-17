@@ -44,3 +44,12 @@ These rules are enforced in code (`app/tools.py`), not by the AI.
 
 The app log shows each request's token use and each tool call. It never logs the
 token or the API key.
+
+## Alert calls
+
+When a Home Assistant alert script sends Sifis an alert on its stdin
+(`hassio.app_stdin` with `{"cmd": "alert", "title", "message", "ack", "tag"}`),
+Sifis posts it to Telegram and waits for the Sifis Phone app to ring you.
+If you pick up (within 2 minutes), Sifis reads the alert out, fires
+`sifis_alert_answered` (with the tag) and sends the alert's "I'm on it" action
+(`mobile_app_notification_action` with the `ack` id), then keeps talking with you.

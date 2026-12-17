@@ -25,3 +25,15 @@ signs in to it over Tailscale, so you can call Sifis, and Sifis can call you.
 
 SIP on 5060 (UDP and TCP), audio on UDP 10000–10099. SIP tells phones to use the
 Tailscale address, so start the Tailscale app first; this app waits up to 4 minutes for it.
+
+## Alert calls
+
+`hassio.app_stdin` with `{"cmd": "alert", "seconds": 30}` rings your phone as
+"Sifis (100)" for that many seconds (10 to 60). The app fires Home Assistant
+events so an alert script never waits on a dead line:
+
+- `sifis_call_ringing`: the phone is being rung.
+- `sifis_call_failed` (`status`: NOANSWER, BUSY, CHANUNAVAIL, ...): no answer, or
+  you were already on a call. Send the loud alert now.
+
+If you answer, the call goes to Sifis, which reads out the alert.

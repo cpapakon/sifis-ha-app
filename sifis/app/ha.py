@@ -38,6 +38,9 @@ class HomeAssistant:
     def call_service(self, domain, service, data):
         return self._post(f"/services/{domain}/{service}", data)
 
+    def fire_event(self, event_type, data=None):
+        return self._post(f"/events/{event_type}", data or {})
+
     def template(self, text):
         r = self.session.post(f"{BASE}/template", json={"template": text}, timeout=30)
         r.raise_for_status()

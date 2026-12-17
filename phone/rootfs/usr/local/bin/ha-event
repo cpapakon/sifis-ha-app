@@ -1,0 +1,5 @@
+#!/bin/sh
+# Fire a Home Assistant event: ha-event <event_type> <status>
+curl -s -m 10 -o /dev/null -X POST \
+  -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" -H "Content-Type: application/json" \
+  -d "{\"status\": \"$2\"}" "${HA_API:-http://172.30.32.2/core/api}/events/$1" || true

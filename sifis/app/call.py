@@ -29,6 +29,7 @@ MAX_CALL_SEC = 20 * 60
 MIN_THRESHOLD = 500
 
 GREETING = "Hi, it's Sifis."
+ALERT_PREFIX = "a1e7a1e7"   # call IDs of alert calls (the house calling Chris) start with this
 BYE_WORDS = ("bye", "goodbye", "good bye", "hang up", "that's all", "that is all")
 
 
@@ -169,7 +170,14 @@ class Call:
         started = time.monotonic()
         log("connected")
         try:
-            self.say(GREETING)
+            for _ in range(20):  # Asterisk sends the call ID first
+                if self.uuid or self.closed.is_set():
+                    break
+                time.sleep(0.05)
+            if self.uuid and self.uuid.startswith(ALERT_PREFIX):
+                self.say(self.sifis.alert_answered())
+            else:
+                self.say(GREETING)
             while time.monotonic() - started < MAX_CALL_SEC:
                 pcm = self.listen()
                 if pcm is None:

@@ -61,17 +61,30 @@ if [ "$(jq -r '.debug_sip // false' /data/options.json)" = "true" ]; then
     echo "[phone] SIP message logging is ON (turn off debug_sip when done)" ) &
 fi
 
-# Commands from Home Assistant (the app's stdin). Only "ring" is understood:
-# it rings Chris's phone with a short test message.
+# Commands from Home Assistant (the app's stdin, one JSON value per line):
+#   "ring"                         test call: rings Chris, plays a short message
+#   {"cmd": "alert", "seconds": N} alert call: rings Chris N s (10-60), hands it to Sifis
 # (A background job's stdin is /dev/null unless redirected explicitly, so keep
 # the real stdin on fd 3 and read from that.)
 exec 3<&0
 (
   while read -r line; do
-    case "$line" in
-      *ring*)
+    cmd="$(printf '%s' "$line" | jq -r 'if type == "object" then (.cmd // "") else . end' 2>/dev/null)"
+    case "$cmd" in
+      ring)
         echo "[phone] ringing chris (test)"
         asterisk -rx "channel originate Local/s@ring-chris extension s@sifis-test" || true ;;
+      alert)
+        secs="$(printf '%s' "$line" | jq -r '(.seconds // 30) | floor | if . < 10 then 10 elif . > 60 then 60 else . end' 2>/dev/null)"
+        if asterisk -rx "core show channels concise" | grep -q "^PJSIP/chris-"; then
+          # Already on a call (maybe the last alert): don't ring over it; the loud alert goes out.
+          echo "[phone] alert call skipped: chris is already on a call"
+          /usr/local/bin/ha-event sifis_call_failed BUSY
+        else
+          echo "[phone] alert call to chris (${secs:-30} s)"
+          /usr/local/bin/ha-event sifis_call_ringing RINGING &
+          asterisk -rx "channel originate Local/${secs:-30}@ring-alert extension s@sifis-alert" || true
+        fi ;;
       *) echo "[phone] ignored stdin command" ;;
     esac
   done

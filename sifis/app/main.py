@@ -19,6 +19,8 @@ OPTIONS_PATH = os.environ.get("SIFIS_OPTIONS", "/data/options.json")
 CONFIRM_TTL = 5 * 60
 MAX_VOICE_SECONDS = 5 * 60
 MAX_SPOKEN_CHARS = 1500
+ALERT_FRESH_SEC = 120
+ACK_REFIRE = (3, 10)  # seconds after answering  # an alert call answered later than this doesn't count as "I'm on it"
 
 
 def log(msg):
@@ -51,6 +53,8 @@ class Sifis:
         self.tts_voice = opts.get("tts_voice") or None
         self.say_name = opts.get("say_name") or None
         self.voice_replies = opts.get("voice_replies", True)
+        self.alerts = []  # recent alerts from Home Assistant, waiting for Chris to answer the call
+        self.alerts_lock = threading.Lock()
         self.toolbox = Toolbox(self.ha, self.memory, self.request_confirmation)
         tz = self.ha.config().get("time_zone", "UTC")
         self.brain = Brain(
@@ -178,7 +182,72 @@ class Sifis:
         except Exception as e:
             log(f"text-to-speech failed: {type(e).__name__}: {e}")
 
+    # --- alerts (Home Assistant -> stdin -> phone call) -------------------------
+
+    def read_stdin(self):
+        """Home Assistant writes one JSON value per line to the app's stdin."""
+        for line in sys.stdin:
+            try:
+                cmd = json.loads(line)
+            except ValueError:
+                log("ignored a stdin line that isn't JSON")
+                continue
+            if isinstance(cmd, dict) and cmd.get("cmd") == "alert":
+                self.on_alert(cmd)
+            else:
+                log("ignored a stdin command")
+
+    def on_alert(self, cmd):
+        alert = {"title": str(cmd.get("title") or "Alert"), "message": str(cmd.get("message") or ""),
+                 "ack": str(cmd.get("ack") or ""), "tag": str(cmd.get("tag") or ""),
+                 "time": time.time()}
+        with self.alerts_lock:
+            self.alerts = [a for a in self.alerts
+                           if a["tag"] != alert["tag"] and time.time() - a["time"] < ALERT_FRESH_SEC]
+            self.alerts.append(alert)
+        log(f"alert received: {alert['tag'] or alert['title']}")
+        if self.chat_id:
+            try:
+                self.tg.send(self.chat_id, f"🚨 {alert['title']}\n{alert['message']}\n(calling you now)")
+            except Exception as e:
+                log(f"couldn't post the alert to Telegram: {type(e).__name__}")
+
+    def alert_answered(self):
+        """Chris picked up an alert call: count it as "I'm on it" and say what's wrong."""
+        with self.alerts_lock:
+            alerts = [a for a in self.alerts if time.time() - a["time"] < ALERT_FRESH_SEC]
+            self.alerts = []
+        if not alerts:
+            return "Hi, it's Sifis. Something set off an alert at home, but I don't have the details. Check your notifications."
+        for a in alerts:
+            try:
+                self.ha.fire_event("sifis_alert_answered", {"tag": a["tag"], "ack": a["ack"]})
+            except Exception as e:
+                log(f"couldn't report the answered call: {type(e).__name__}: {e}")
+            if a["ack"]:
+                threading.Thread(target=self._refire_ack, args=(a["ack"],), daemon=True).start()
+        said = " ".join(f"{a['title']}. {a['message']}" for a in alerts)
+        what = "; ".join(f"{a['title']}: {a['message']}" for a in alerts)
+        with self.brain_lock:
+            self.brain.add_note(
+                f"Sifis just phoned the owner about an alert ({what}). The owner answered, which counts as "
+                "\"I'm on it\" and stops the loud alert. They may ask what's going on or what to do.")
+        log(f"alert call answered ({len(alerts)} alert(s))")
+        return f"It's Sifis, with an alert. {said} I've marked it as you're on it. What do you need?"
+
+    def _refire_ack(self, ack):
+        # The automation that raised the alert starts waiting for "I'm on it" only after
+        # the alert script hands back, so send it then (twice, in case HA is slow).
+        start = time.time()
+        for at in ACK_REFIRE:
+            time.sleep(max(0, start + at - time.time()))
+            try:
+                self.ha.fire_event("mobile_app_notification_action", {"action": ack, "source": "sifis_call"})
+            except Exception as e:
+                log(f"couldn't send I'm on it: {type(e).__name__}: {e}")
+
     def run(self):
+        threading.Thread(target=self.read_stdin, daemon=True).start()
         if self.owner:
             try:
                 CallServer(self).start()
