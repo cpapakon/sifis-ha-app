@@ -12,7 +12,7 @@ signs in to it over Tailscale, so you can call Sifis, and Sifis can call you.
 ## Setup
 
 1. Install the Tailscale app on Home Assistant and on your phone, same account.
-2. Set **Phone password** (letters and digits only, 16+ characters) and start this app.
+2. Set **Phone password** (12+ characters, no spaces) and start this app.
 3. In your phone's SIP app (Linphone is a good free choice), add an account:
    - Username: `chris`
    - Password: the phone password
