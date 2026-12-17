@@ -5,3 +5,6 @@ configuration:
   debug_sip:
     name: Log call signalling
     description: For troubleshooting. Writes every SIP message to the log. Leave off normally.
+  sifis_host:
+    name: Sifis app hostname
+    description: The Sifis app's name on Home Assistant's internal network. Leave as is.

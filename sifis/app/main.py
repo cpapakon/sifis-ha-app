@@ -4,9 +4,11 @@ import json
 import os
 import secrets
 import sys
+import threading
 import time
 
 from brain import Brain
+from call import CallServer
 from ha import HomeAssistant
 from memory import Memory
 from telegram import Telegram
@@ -40,7 +42,8 @@ class Sifis:
         self.ha = HomeAssistant()
         self.memory = Memory()
         self.pending = {}  # confirm id -> action waiting for the owner's tap
-        self.chat_id = None
+        self.chat_id = self.owner or None  # a private chat's id is the user's id
+        self.brain_lock = threading.Lock()  # Telegram and phone calls share one conversation
         self.stt_engine = opts.get("stt_engine") or "stt.home_assistant_cloud"
         self.tts_engine = opts.get("tts_engine") or "tts.home_assistant_cloud"
         self.language = opts.get("language") or "en-US"
@@ -56,6 +59,10 @@ class Sifis:
             toolbox=self.toolbox,
             memory=self.memory,
         )
+
+    def ask_brain(self, text, voice=False, call=False):
+        with self.brain_lock:
+            return self.brain.ask(text, voice=voice, call=call)
 
     # --- confirmations ------------------------------------------------------
 
@@ -128,11 +135,12 @@ class Sifis:
             self.tg.send(chat, "I can read text and listen to voice notes, but not that kind of message yet.")
             return
         if text.strip() in ("/start", "/new"):
-            self.brain.reset()
+            with self.brain_lock:
+                self.brain.reset()
             self.tg.send(chat, "Fresh start. What do you need?")
             return
         self.tg.typing(chat)
-        reply = self.brain.ask(text)
+        reply = self.ask_brain(text)
         self.tg.send(chat, reply)
 
     def on_voice(self, chat, audio):
@@ -152,7 +160,7 @@ class Sifis:
             self.tg.send(chat, "I didn't catch any words in that voice note.")
             return
         log(f"voice note transcribed ({len(text)} chars)")
-        reply = self.brain.ask(text, voice=True)
+        reply = self.ask_brain(text, voice=True)
         self.tg.send(chat, f"🎙 \"{text}\"\n\n{reply}")
         if self.voice_replies:
             self.speak(chat, reply)
@@ -168,6 +176,11 @@ class Sifis:
             log(f"text-to-speech failed: {type(e).__name__}: {e}")
 
     def run(self):
+        if self.owner:
+            try:
+                CallServer(self).start()
+            except OSError as e:
+                log(f"phone calls unavailable: {e}")
         log("started; waiting for Telegram messages")
         while True:
             try:

@@ -28,6 +28,8 @@ The token and key are stored only in this app's configuration on your Home Assis
 - Refuse everything else, including scripts and automations.
 - Listen to voice notes: Home Assistant's speech-to-text transcribes them, Sifis
   shows the transcript with its answer, and speaks the answer back as a voice note.
+- Answer the phone: with the Sifis Phone app installed, dial 100 and talk to Sifis.
+  Same rules and the same conversation as Telegram; confirmations still arrive in Telegram.
 - Remember facts and preferences you tell it (`/data/memory.json`).
 
 These rules are enforced in code (`app/tools.py`), not by the AI.

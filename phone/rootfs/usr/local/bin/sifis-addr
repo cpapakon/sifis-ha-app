@@ -1,0 +1,6 @@
+#!/bin/sh
+# Print the Sifis app's IP address on Home Assistant's internal network.
+# Apps get DNS names there (e.g. 14dfab80-sifis), served by HA's DNS at 172.30.32.3.
+if [ -n "$SIFIS_ADDR" ]; then printf '%s' "$SIFIS_ADDR"; exit 0; fi
+nslookup "${SIFIS_HOST:-14dfab80-sifis}" 172.30.32.3 2>/dev/null \
+  | awk '/^Name:/ {f=1} f && /^Address/ && $NF ~ /^[0-9.]+$/ {print $NF; exit}' | tr -d '\n'

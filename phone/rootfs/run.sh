@@ -42,6 +42,7 @@ printf '\n[chris-auth]\ntype = auth\nauth_type = userpass\nusername = chris\npas
 chmod 600 /etc/asterisk/pjsip.conf
 unset PW PW_CONF
 
+export SIFIS_HOST="$(jq -r '.sifis_host // "14dfab80-sifis"' /data/options.json)"
 asterisk -f &
 AST=$!
 

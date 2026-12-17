@@ -1,5 +1,5 @@
 name: Sifis
-version: "0.2.0"
+version: "0.3.0"
 slug: sifis
 description: A personal home assistant you can chat with on Telegram, powered by Claude.
 url: https://github.com/cpapakon/sifis-ha-app

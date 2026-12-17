@@ -18,8 +18,8 @@ signs in to it over Tailscale, so you can call Sifis, and Sifis can call you.
    - Password: the phone password
    - Domain / server: your Home Assistant's Tailscale address (e.g. `100.x.y.z`)
    - Transport: TCP
-4. Call `100`. For now you hear a greeting and an echo test; Sifis himself takes
-   over that number in the next version.
+4. Call `100` to talk to Sifis (the Sifis app must be running).
+   Call `101` for an echo test of the line itself.
 
 ## Ports
 
