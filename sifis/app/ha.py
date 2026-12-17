@@ -1,6 +1,7 @@
 """Small client for the Home Assistant REST API, reached through the Supervisor."""
 
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -68,8 +69,14 @@ class HomeAssistant:
             raise RuntimeError(f"speech-to-text {out.get('result')}")
         return (out.get("text") or "").strip()
 
-    def text_to_speech(self, engine, text, language=None, voice=None):
-        """Speak text with an HA text-to-speech entity; returns the audio bytes."""
+    def text_to_speech(self, engine, text, language=None, voice=None, say_name=None):
+        """Speak text with an HA text-to-speech entity; returns the audio bytes.
+
+        say_name replaces the word "Sifis" in the spoken text only, e.g. with the
+        Greek spelling so a Greek voice pronounces it properly.
+        """
+        if say_name:
+            text = re.sub(r"\bSifis\b", say_name, text, flags=re.IGNORECASE)
         payload = {"engine_id": engine, "message": text}
         if language:
             payload["language"] = language

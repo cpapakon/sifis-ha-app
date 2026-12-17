@@ -35,3 +35,6 @@ configuration:
   tts_voice:
     name: Sifis's voice
     description: Voice name for the text-to-speech entity, e.g. NestorasNeural (Home Assistant Cloud, Greek). Leave empty for the default.
+  say_name:
+    name: How Sifis says his name
+    description: Spoken in place of "Sifis" (text stays "Sifis"). Σήφης suits the Greek voice; leave empty to say "Sifis" as written.

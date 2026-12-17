@@ -1,5 +1,5 @@
 name: Sifis
-version: "0.3.1"
+version: "0.3.2"
 slug: sifis
 description: A personal home assistant you can chat with on Telegram, powered by Claude.
 url: https://github.com/cpapakon/sifis-ha-app
@@ -23,6 +23,7 @@ options:
   language: en-US
   tts_language: el-GR
   tts_voice: NestorasNeural
+  say_name: Σήφης
 schema:
   telegram_bot_token: password
   anthropic_api_key: password
@@ -36,3 +37,4 @@ schema:
   language: str
   tts_language: str
   tts_voice: str?
+  say_name: str?
