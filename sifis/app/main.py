@@ -147,8 +147,6 @@ class Sifis:
                             self.tg.send(chat, f"Something went wrong on my side ({type(e).__name__}).")
                         except Exception:
                             pass
-                log(f"error: {type(e).__name__}: {e}")
-                time.sleep(5)
 
 
 if __name__ == "__main__":
