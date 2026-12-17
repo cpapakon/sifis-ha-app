@@ -128,12 +128,25 @@ class Sifis:
         log("started; waiting for Telegram messages")
         while True:
             try:
-                for upd in self.tg.updates():
+                updates = self.tg.updates()
+            except Exception as e:
+                log(f"error reading Telegram: {type(e).__name__}: {e}")
+                time.sleep(5)
+                continue
+            for upd in updates:
+                try:
                     if "callback_query" in upd:
                         self.on_callback(upd["callback_query"])
                     elif "message" in upd:
                         self.on_message(upd["message"])
-            except Exception as e:
+                except Exception as e:
+                    log(f"error handling an update: {type(e).__name__}: {e}")
+                    chat = (upd.get("message") or {}).get("chat", {}).get("id")
+                    if chat and chat == self.chat_id:
+                        try:
+                            self.tg.send(chat, f"Something went wrong on my side ({type(e).__name__}).")
+                        except Exception:
+                            pass
                 log(f"error: {type(e).__name__}: {e}")
                 time.sleep(5)
 

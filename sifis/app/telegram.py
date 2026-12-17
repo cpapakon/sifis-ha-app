@@ -9,8 +9,8 @@ class Telegram:
         self.session = requests.Session()
         self.offset = None
 
-    def _call(self, method, timeout=40, **payload):
-        r = self.session.post(f"{self.base}/{method}", json=payload, timeout=timeout)
+    def _call(self, method, http_timeout=40, **payload):
+        r = self.session.post(f"{self.base}/{method}", json=payload, timeout=http_timeout)
         data = r.json()
         if not data.get("ok"):
             raise RuntimeError(f"Telegram {method} failed: {data.get('description')}")
@@ -20,7 +20,7 @@ class Telegram:
         params = {"timeout": 30, "allowed_updates": ["message", "callback_query"]}
         if self.offset is not None:
             params["offset"] = self.offset
-        result = self._call("getUpdates", timeout=45, **params)
+        result = self._call("getUpdates", http_timeout=45, **params)
         if result:
             self.offset = result[-1]["update_id"] + 1
         return result
