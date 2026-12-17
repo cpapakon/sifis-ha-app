@@ -1,5 +1,5 @@
 name: Sifis Phone
-version: "0.1.4"
+version: "0.1.5"
 slug: sifis_phone
 description: A small phone system (Asterisk) so you can call Sifis, and Sifis can call you, over Tailscale.
 url: https://github.com/cpapakon/sifis-ha-app

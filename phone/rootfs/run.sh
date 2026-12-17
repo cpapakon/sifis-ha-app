@@ -25,14 +25,31 @@ done
 echo "[phone] using Tailscale address $TSIP"
 
 sed "s/@TSIP@/$TSIP/g" /etc/asterisk/pjsip.base.conf > /etc/asterisk/pjsip.conf
-printf '\n[transport-udp]\ntype = transport\nprotocol = udp\nbind = %s:5060\n' "$TSIP" >> /etc/asterisk/pjsip.conf
-printf '\n[transport-tcp]\ntype = transport\nprotocol = tcp\nbind = %s:5060\n' "$TSIP" >> /etc/asterisk/pjsip.conf
+for proto in udp tcp; do
+  cat >> /etc/asterisk/pjsip.conf <<EOT
+
+[transport-$proto]
+type = transport
+protocol = $proto
+bind = 0.0.0.0:5060
+; Tell phones to use the Tailscale address, never the home-network one.
+external_signaling_address = $TSIP
+external_media_address = $TSIP
+local_net = 127.0.0.0/8
+EOT
+done
 printf '\n[chris-auth]\ntype = auth\nauth_type = userpass\nusername = chris\npassword = %s\n' "$PW_CONF" >> /etc/asterisk/pjsip.conf
 chmod 600 /etc/asterisk/pjsip.conf
 unset PW PW_CONF
 
 asterisk -f &
 AST=$!
+
+( for i in $(seq 60); do
+    asterisk -rx "pjsip show transports" 2>/dev/null | grep -q transport-udp && break
+    sleep 1
+  done
+  echo "[phone] listening on:"; netstat -lnut 2>/dev/null | grep ':5060 ' ) &
 
 if [ "$(jq -r '.debug_sip // false' /data/options.json)" = "true" ]; then
   ( for i in $(seq 60); do
