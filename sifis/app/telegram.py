@@ -6,6 +6,7 @@ import requests
 class Telegram:
     def __init__(self, token):
         self.base = f"https://api.telegram.org/bot{token}"
+        self.file_base = f"https://api.telegram.org/file/bot{token}"
         self.session = requests.Session()
         self.offset = None
 
@@ -35,11 +36,25 @@ class Telegram:
             sent = self._call("sendMessage", **payload)
         return sent
 
-    def typing(self, chat_id):
+    def typing(self, chat_id, action="typing"):
         try:
-            self._call("sendChatAction", chat_id=chat_id, action="typing")
+            self._call("sendChatAction", chat_id=chat_id, action=action)
         except Exception:
             pass
+
+    def download(self, file_id):
+        info = self._call("getFile", file_id=file_id)
+        r = self.session.get(f"{self.file_base}/{info['file_path']}", timeout=60)
+        r.raise_for_status()
+        return r.content
+
+    def send_voice(self, chat_id, ogg):
+        r = self.session.post(f"{self.base}/sendVoice", data={"chat_id": chat_id},
+                              files={"voice": ("sifis.ogg", ogg, "audio/ogg")}, timeout=60)
+        data = r.json()
+        if not data.get("ok"):
+            raise RuntimeError(f"Telegram sendVoice failed: {data.get('description')}")
+        return data["result"]
 
     def answer_callback(self, callback_id, text=""):
         self._call("answerCallbackQuery", callback_query_id=callback_id, text=text)

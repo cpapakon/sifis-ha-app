@@ -11,9 +11,12 @@ from ha import HomeAssistant
 from memory import Memory
 from telegram import Telegram
 from tools import Toolbox
+import voice
 
 OPTIONS_PATH = os.environ.get("SIFIS_OPTIONS", "/data/options.json")
 CONFIRM_TTL = 5 * 60
+MAX_VOICE_SECONDS = 5 * 60
+MAX_SPOKEN_CHARS = 1500
 
 
 def log(msg):
@@ -38,6 +41,10 @@ class Sifis:
         self.memory = Memory()
         self.pending = {}  # confirm id -> action waiting for the owner's tap
         self.chat_id = None
+        self.stt_engine = opts.get("stt_engine") or "stt.home_assistant_cloud"
+        self.tts_engine = opts.get("tts_engine") or "tts.home_assistant_cloud"
+        self.language = opts.get("language") or "en-US"
+        self.voice_replies = opts.get("voice_replies", True)
         self.toolbox = Toolbox(self.ha, self.memory, self.request_confirmation)
         tz = self.ha.config().get("time_zone", "UTC")
         self.brain = Brain(
@@ -112,9 +119,13 @@ class Sifis:
             log(f"ignored message from user {user} in chat {chat}")
             return
         self.chat_id = chat
+        audio = m.get("voice") or m.get("audio")
+        if audio:
+            self.on_voice(chat, audio)
+            return
         text = m.get("text")
         if text is None:
-            self.tg.send(chat, "I can only read text for now; voice notes are coming.")
+            self.tg.send(chat, "I can read text and listen to voice notes, but not that kind of message yet.")
             return
         if text.strip() in ("/start", "/new"):
             self.brain.reset()
@@ -123,6 +134,38 @@ class Sifis:
         self.tg.typing(chat)
         reply = self.brain.ask(text)
         self.tg.send(chat, reply)
+
+    def on_voice(self, chat, audio):
+        if (audio.get("duration") or 0) > MAX_VOICE_SECONDS:
+            self.tg.send(chat, "That voice note is too long for me; keep it under 5 minutes.")
+            return
+        self.tg.typing(chat)
+        try:
+            pcm = voice.to_pcm16k(self.tg.download(audio["file_id"]))
+            text = self.ha.speech_to_text(self.stt_engine, pcm, self.language)
+        except Exception as e:
+            log(f"speech-to-text failed: {type(e).__name__}: {e}")
+            self.tg.send(chat, f"I couldn't make out that voice note ({type(e).__name__}). "
+                               "Try again, or type it.")
+            return
+        if not text:
+            self.tg.send(chat, "I didn't catch any words in that voice note.")
+            return
+        log(f"voice note transcribed ({len(text)} chars)")
+        reply = self.brain.ask(text, voice=True)
+        self.tg.send(chat, f"🎙 \"{text}\"\n\n{reply}")
+        if self.voice_replies:
+            self.speak(chat, reply)
+
+    def speak(self, chat, text):
+        if len(text) > MAX_SPOKEN_CHARS:
+            text = text[:MAX_SPOKEN_CHARS].rsplit(" ", 1)[0] + ". The rest is in the text above."
+        self.tg.typing(chat, "record_voice")
+        try:
+            ogg = voice.to_ogg_opus(self.ha.text_to_speech(self.tts_engine, text, self.language))
+            self.tg.send_voice(chat, ogg)
+        except Exception as e:
+            log(f"text-to-speech failed: {type(e).__name__}: {e}")
 
     def run(self):
         log("started; waiting for Telegram messages")

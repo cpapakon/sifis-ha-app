@@ -17,3 +17,15 @@ configuration:
   effort:
     name: Effort
     description: How hard Claude thinks before answering. Low is fastest and cheapest.
+  voice_replies:
+    name: Spoken replies
+    description: When you send a voice note, Sifis also answers with one.
+  stt_engine:
+    name: Speech-to-text entity
+    description: The HA speech-to-text entity that transcribes your voice notes, e.g. stt.home_assistant_cloud.
+  tts_engine:
+    name: Text-to-speech entity
+    description: The HA text-to-speech entity Sifis speaks with, e.g. tts.home_assistant_cloud.
+  language:
+    name: Language
+    description: Language code for speech, e.g. en-US.

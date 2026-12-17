@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 BASE = os.environ.get("SIFIS_HA_URL", "http://supervisor/core/api")
+ROOT = BASE[:-len("/api")] if BASE.endswith("/api") else BASE
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 
 
@@ -50,3 +51,29 @@ class HomeAssistant:
             no_attributes="",
         )
         return data[0] if data else []
+
+    def speech_to_text(self, engine, pcm, language):
+        """Transcribe raw 16 kHz mono 16-bit PCM with an HA speech-to-text entity."""
+        r = self.session.post(
+            f"{BASE}/stt/{engine}",
+            data=pcm,
+            headers={"X-Speech-Content": (
+                f"format=wav; codec=pcm; sample_rate=16000; bit_rate=16; "
+                f"channel=1; language={language}")},
+            timeout=60,
+        )
+        r.raise_for_status()
+        out = r.json()
+        if out.get("result") != "success":
+            raise RuntimeError(f"speech-to-text {out.get('result')}")
+        return (out.get("text") or "").strip()
+
+    def text_to_speech(self, engine, text, language=None):
+        """Speak text with an HA text-to-speech entity; returns the audio bytes."""
+        payload = {"engine_id": engine, "message": text}
+        if language:
+            payload["language"] = language
+        info = self._post("/tts_get_url", payload)
+        r = self.session.get(f"{ROOT}{info['path']}", timeout=60)
+        r.raise_for_status()
+        return r.content

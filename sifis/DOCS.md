@@ -10,6 +10,10 @@
 | Home name | What Sifis calls the house |
 | Claude model | `claude-opus-5-5` |
 | Effort | `low` is fastest and cheapest; raise it if answers feel shallow |
+| Spoken replies | On: a voice note gets a spoken reply as well as text |
+| Speech-to-text entity | `stt.home_assistant_cloud` (any HA `stt.*` entity) |
+| Text-to-speech entity | `tts.home_assistant_cloud` (any HA `tts.*` entity) |
+| Language | `en-US` |
 
 The token and key are stored only in this app's configuration on your Home Assistant.
 
@@ -22,6 +26,8 @@ The token and key are stored only in this app's configuration on your Home Assis
 - Ask first, with a Confirm button only you can press: locks, the alarm, valves,
   switches, and garage doors, gates and doors.
 - Refuse everything else, including scripts and automations.
+- Listen to voice notes: Home Assistant's speech-to-text transcribes them, Sifis
+  shows the transcript with its answer, and speaks the answer back as a voice note.
 - Remember facts and preferences you tell it (`/data/memory.json`).
 
 These rules are enforced in code (`app/tools.py`), not by the AI.
