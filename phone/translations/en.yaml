@@ -2,3 +2,6 @@ configuration:
   phone_password:
     name: Phone password
     description: The password your phone app uses to sign in as "chris". At least 12 characters, no spaces. Symbols are fine.
+  debug_sip:
+    name: Log call signalling
+    description: For troubleshooting. Writes every SIP message to the log. Leave off normally.

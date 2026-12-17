@@ -20,6 +20,15 @@ unset PW PW_CONF
 asterisk -f &
 AST=$!
 
+if [ "$(jq -r '.debug_sip // false' /data/options.json)" = "true" ]; then
+  ( for i in $(seq 60); do
+      asterisk -rx "pjsip show transports" 2>/dev/null | grep -q transport-udp && break
+      sleep 1
+    done
+    asterisk -rx "pjsip set logger on"
+    echo "[phone] SIP message logging is ON (turn off debug_sip when done)" ) &
+fi
+
 # Commands from Home Assistant (the app's stdin). Only "ring" is understood:
 # it rings Chris's phone with a short test message.
 (
