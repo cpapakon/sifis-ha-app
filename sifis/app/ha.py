@@ -68,11 +68,13 @@ class HomeAssistant:
             raise RuntimeError(f"speech-to-text {out.get('result')}")
         return (out.get("text") or "").strip()
 
-    def text_to_speech(self, engine, text, language=None):
+    def text_to_speech(self, engine, text, language=None, voice=None):
         """Speak text with an HA text-to-speech entity; returns the audio bytes."""
         payload = {"engine_id": engine, "message": text}
         if language:
             payload["language"] = language
+        if voice:
+            payload["options"] = {"voice": voice}
         info = self._post("/tts_get_url", payload)
         r = self.session.get(f"{ROOT}{info['path']}", timeout=60)
         r.raise_for_status()

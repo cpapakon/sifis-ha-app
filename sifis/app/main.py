@@ -46,7 +46,9 @@ class Sifis:
         self.brain_lock = threading.Lock()  # Telegram and phone calls share one conversation
         self.stt_engine = opts.get("stt_engine") or "stt.home_assistant_cloud"
         self.tts_engine = opts.get("tts_engine") or "tts.home_assistant_cloud"
-        self.language = opts.get("language") or "en-US"
+        self.language = opts.get("language") or "en-US"          # what you speak
+        self.tts_language = opts.get("tts_language") or self.language  # how Sifis speaks
+        self.tts_voice = opts.get("tts_voice") or None
         self.voice_replies = opts.get("voice_replies", True)
         self.toolbox = Toolbox(self.ha, self.memory, self.request_confirmation)
         tz = self.ha.config().get("time_zone", "UTC")
@@ -170,7 +172,7 @@ class Sifis:
             text = text[:MAX_SPOKEN_CHARS].rsplit(" ", 1)[0] + ". The rest is in the text above."
         self.tg.typing(chat, "record_voice")
         try:
-            ogg = voice.to_ogg_opus(self.ha.text_to_speech(self.tts_engine, text, self.language))
+            ogg = voice.to_ogg_opus(self.ha.text_to_speech(self.tts_engine, text, self.tts_language, self.tts_voice))
             self.tg.send_voice(chat, ogg)
         except Exception as e:
             log(f"text-to-speech failed: {type(e).__name__}: {e}")

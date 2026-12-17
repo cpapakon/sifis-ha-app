@@ -13,7 +13,9 @@
 | Spoken replies | On: a voice note gets a spoken reply as well as text |
 | Speech-to-text entity | `stt.home_assistant_cloud` (any HA `stt.*` entity) |
 | Text-to-speech entity | `tts.home_assistant_cloud` (any HA `tts.*` entity) |
-| Language | `en-US` |
+| Your language | `en-US` (what you speak) |
+| Sifis's voice language | `el-GR`: English with a Greek accent, like the kitchen display |
+| Sifis's voice | `NestorasNeural` |
 
 The token and key are stored only in this app's configuration on your Home Assistant.
 

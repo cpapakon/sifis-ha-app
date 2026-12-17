@@ -113,7 +113,8 @@ class Call:
         self._drain()
 
     def say(self, text):
-        audio = self.sifis.ha.text_to_speech(self.sifis.tts_engine, text, self.sifis.language)
+        s = self.sifis
+        audio = s.ha.text_to_speech(s.tts_engine, text, s.tts_language, s.tts_voice)
         self.play(voice.to_pcm8k(audio))
 
     def _drain(self):

@@ -27,5 +27,11 @@ configuration:
     name: Text-to-speech entity
     description: The HA text-to-speech entity Sifis speaks with, e.g. tts.home_assistant_cloud.
   language:
-    name: Language
-    description: Language code for speech, e.g. en-US.
+    name: Your language
+    description: The language you speak to Sifis in (for speech-to-text), e.g. en-US.
+  tts_language:
+    name: Sifis's voice language
+    description: Language of Sifis's voice. el-GR with an English reply gives English with a Greek accent, like the kitchen display.
+  tts_voice:
+    name: Sifis's voice
+    description: Voice name for the text-to-speech entity, e.g. NestorasNeural (Home Assistant Cloud, Greek). Leave empty for the default.
