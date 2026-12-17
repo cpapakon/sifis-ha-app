@@ -62,6 +62,9 @@ fi
 
 # Commands from Home Assistant (the app's stdin). Only "ring" is understood:
 # it rings Chris's phone with a short test message.
+# (A background job's stdin is /dev/null unless redirected explicitly, so keep
+# the real stdin on fd 3 and read from that.)
+exec 3<&0
 (
   while read -r line; do
     case "$line" in
@@ -71,6 +74,6 @@ fi
       *) echo "[phone] ignored stdin command" ;;
     esac
   done
-) &
+) <&3 &
 
 wait "$AST"
