@@ -23,4 +23,5 @@ signs in to it over Tailscale, so you can call Sifis, and Sifis can call you.
 
 ## Ports
 
-SIP on 5060 (UDP and TCP), audio on UDP 10000–10099, on the host network.
+SIP on 5060 (UDP and TCP), audio on UDP 10000–10099. SIP listens only on the
+Tailscale address, so start the Tailscale app first; this app waits up to 4 minutes for it.

@@ -12,7 +12,21 @@ case "$PW" in *[[:space:]]*) fail "it contains a space" ;; esac
 # Asterisk treats ';' as the start of a comment, so escape it.
 PW_CONF="$(printf '%s' "$PW" | sed 's/;/\\;/g')"
 mkdir -p /data/astdb
-cp /etc/asterisk/pjsip.base.conf /etc/asterisk/pjsip.conf
+
+# Wait for this box's Tailscale address; the phone can only reach us there.
+TSIP=""
+for i in $(seq 120); do
+    TSIP="$(ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)"
+    [ -n "$TSIP" ] && break
+    [ "$i" = 1 ] && echo "[phone] waiting for Tailscale (is the Tailscale app running?)"
+    sleep 2
+done
+[ -n "$TSIP" ] || { echo "[phone] No Tailscale address found. Start the Tailscale app, then this one."; exit 1; }
+echo "[phone] using Tailscale address $TSIP"
+
+sed "s/@TSIP@/$TSIP/g" /etc/asterisk/pjsip.base.conf > /etc/asterisk/pjsip.conf
+printf '\n[transport-udp]\ntype = transport\nprotocol = udp\nbind = %s:5060\n' "$TSIP" >> /etc/asterisk/pjsip.conf
+printf '\n[transport-tcp]\ntype = transport\nprotocol = tcp\nbind = %s:5060\n' "$TSIP" >> /etc/asterisk/pjsip.conf
 printf '\n[chris-auth]\ntype = auth\nauth_type = userpass\nusername = chris\npassword = %s\n' "$PW_CONF" >> /etc/asterisk/pjsip.conf
 chmod 600 /etc/asterisk/pjsip.conf
 unset PW PW_CONF
