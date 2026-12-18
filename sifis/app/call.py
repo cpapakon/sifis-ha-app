@@ -177,6 +177,7 @@ class Call:
                 if self.uuid or self.closed.is_set():
                     break
                 time.sleep(0.05)
+            self.play(b"\0" * FRAME_BYTES * 20)  # 0.4 s of quiet so the first word isn't clipped
             if self.uuid and self.uuid.startswith(ALERT_PREFIX):
                 self.say(self.sifis.alert_answered())
             else:
