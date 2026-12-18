@@ -35,6 +35,10 @@ def pcm8k_to_pcm16k(pcm8k):
     return proc.stdout
 
 
-def to_pcm8k(audio):
-    """Any audio (MP3 from TTS) -> 8 kHz mono PCM for a phone call."""
-    return _ffmpeg(audio, "-ac", "1", "-ar", "8000", "-f", "s16le")
+def to_pcm8k(audio, tempo=1.0):
+    """Any audio (MP3 from TTS) -> 8 kHz mono PCM for a phone call.
+
+    tempo below 1 slows the speech down without changing its pitch.
+    """
+    extra = ["-af", f"atempo={tempo:.2f}"] if tempo != 1.0 else []
+    return _ffmpeg(audio, *extra, "-ac", "1", "-ar", "8000", "-f", "s16le")
