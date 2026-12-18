@@ -25,7 +25,7 @@ ACK_REFIRE = (3, 10)  # seconds after answering
 PHONE_APP = os.environ.get("SIFIS_PHONE_APP", "14dfab80_sifis_phone")
 SHARE_DIR = os.environ.get("SIFIS_SHARE_DIR", "/share/sifis")
 ALERT_PROMPT = "Sifis here, with an alert from home. Press 1 to hear it."
-LEAD_SILENCE = b"\0" * 2 * 8000 * 7 // 10  # 0.7 s: a phone line just answered can clip the first syllable
+LEAD_SILENCE = b"\0" * (2 * 8000 * 7 // 10)  # 0.7 s: a phone line just answered can clip the first syllable
 
 
 def log(msg):
