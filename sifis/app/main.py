@@ -24,10 +24,10 @@ ALERT_FRESH_SEC = 120
 ACK_REFIRE = (3, 10)  # seconds after answering
 PHONE_APP = os.environ.get("SIFIS_PHONE_APP", "14dfab80_sifis_phone")
 SHARE_DIR = os.environ.get("SIFIS_SHARE_DIR", "/share/sifis")
-# Short sentences (each full stop is a pause), "one" not "1", and played slower:
-# on a phone line the first try was too quick to make out.
+# Short sentences (each full stop is a pause) and "one" spelled out: the Greek
+# voice read "1" in Greek, which made the prompt hard to understand.
 ALERT_PROMPT = "Sifis here. ... There is an alert from home. ... To hear it, press one."
-ALERT_PROMPT_TEMPO = 0.85
+ALERT_PROMPT_TEMPO = 1.0  # below 1 slows it down; 0.85 was too slow
 LEAD_SILENCE = b"\0" * (2 * 8000 * 7 // 10)  # 0.7 s: a phone line just answered can clip the first syllable
 
 

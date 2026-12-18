@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+from speech import speakable
+
 BASE = os.environ.get("SIFIS_HA_URL", "http://supervisor/core/api")
 ROOT = BASE[:-len("/api")] if BASE.endswith("/api") else BASE
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
@@ -78,6 +80,7 @@ class HomeAssistant:
         say_name replaces the word "Sifis" in the spoken text only, e.g. with the
         Greek spelling so a Greek voice pronounces it properly.
         """
+        text = speakable(text)  # numbers as English words, no emoji or markdown
         if say_name:
             text = re.sub(r"\bSifis\b", say_name, text, flags=re.IGNORECASE)
         payload = {"engine_id": engine, "message": text}
