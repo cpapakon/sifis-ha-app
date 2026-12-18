@@ -91,4 +91,21 @@ def speakable(text):
     text = re.sub(r"(\d+)(?:\.(\d+))?",                    # digits glued to other text
                   lambda m: " " + _number_parts("", m.group(1), m.group(2)) + " ", text)
     text = re.sub(r" +([.,;:!?])", r"\1", text)
+    text = _split_ands(text)
     return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
+def _split_ands(text):
+    """The Greek voice slurs "and" (heard as "at") and runs the words around it together.
+
+    Measured with the speech check: one fact per sentence comes through clean, so a
+    clause joined by ", and" or "and it/that/there" becomes a new sentence, and any
+    other "and" is spelled "ahnd", which the voice says as a clear "and".
+    """
+    cap = lambda m: ". " + m.group(1).upper()
+    pron = r"(?:it|it's|that|there|then|I|I'll|I've|I'm|you|we|they|he|she|this|these)\b"
+    # ", and the ..." starts a clause; "A, B, and C" is a list and is left alone
+    text = re.sub(r"\s*[,;]\s+and\s+(?=(?:the\b|" + pron + r"))(\w)", cap, text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+and\s+(?=" + pron + r")(\w)", cap, text, flags=re.IGNORECASE)
+    text = re.sub(r"\band\b", "ahnd", text)
+    return re.sub(r"\bAnd\b", "Ahnd", text)
