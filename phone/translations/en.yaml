@@ -1,7 +1,22 @@
 configuration:
+  voipms_server:
+    name: VoIP.ms server
+    description: The VoIP.ms server (POP) your sub-account uses, e.g. toronto1.voip.ms.
+  voipms_username:
+    name: VoIP.ms sub-account username
+    description: Looks like 123456_name. Leave empty to not use VoIP.ms.
+  voipms_password:
+    name: VoIP.ms sub-account password
+    description: The sub-account's password (set in the VoIP.ms portal). No spaces.
+  mobile_number:
+    name: Your mobile number
+    description: Alert calls ring this number through VoIP.ms (US/Canada, 10 digits). You press 1 to take an alert call.
+  call_pin:
+    name: Call-in PIN
+    description: 6 digits. Anyone calling the VoIP.ms number must type it before reaching Sifis. 5 wrong in an hour lock the line until you re-enable it in Telegram.
   phone_password:
-    name: Phone password
-    description: The password your phone app uses to sign in as "chris". At least 12 characters, no spaces. Symbols are fine.
+    name: Tailscale phone password
+    description: Only for a SIP app (like Linphone) over Tailscale, signing in as "chris". 12+ characters, no spaces. Leave empty to turn that off.
   debug_sip:
     name: Log call signalling
     description: For troubleshooting. Writes every SIP message to the log. Leave off normally.

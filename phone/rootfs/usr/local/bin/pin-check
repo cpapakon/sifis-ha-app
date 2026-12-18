@@ -1,0 +1,24 @@
+#!/bin/sh
+# pin-check DIGITS CALLER: prints ok, bad or locked (no newline).
+# pin-check --status: prints open or locked.
+# Every wrong PIN is told to Home Assistant (event sifis_pin_failed); 5 wrong in an
+# hour lock the line until it is re-enabled ({"cmd": "pin_reset"} on stdin).
+DIR="${PIN_DIR:-/data}"
+LOCK="$DIR/pin_locked"; FAILS="$DIR/pin_fails"; PINF="${PIN_FILE:-/run/sifis/pin}"
+LIMIT="${PIN_LIMIT:-5}"
+if [ -f "$LOCK" ]; then printf locked; exit 0; fi
+if [ "$1" = "--status" ]; then printf open; exit 0; fi
+entered="$(printf '%s' "$1" | tr -cd '0-9')"
+caller="$(printf '%s' "$2" | tr -cd '0-9+' | cut -c1-20)"
+pin="$(cat "$PINF" 2>/dev/null)"
+if [ -n "$pin" ] && [ "$entered" = "$pin" ]; then printf ok; exit 0; fi
+now="$(date +%s)"
+{ [ -f "$FAILS" ] && awk -v n="$now" '$1 > n - 3600' "$FAILS"; echo "$now"; } > "$FAILS.new"
+mv "$FAILS.new" "$FAILS"
+count="$(wc -l < "$FAILS" | tr -d ' ')"
+locked=false
+[ "$count" -ge "$LIMIT" ] && { touch "$LOCK"; locked=true; }
+echo "[phone] wrong PIN from ${caller:-unknown} ($count in the last hour; locked: $locked)" > /proc/1/fd/1 2>/dev/null || true
+/usr/local/bin/ha-fire sifis_pin_failed \
+  "{\"caller\": \"${caller:-unknown}\", \"failures_last_hour\": $count, \"locked\": $locked}" &
+if [ "$locked" = true ]; then printf locked; else printf bad; fi

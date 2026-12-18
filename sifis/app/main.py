@@ -6,6 +6,7 @@ import secrets
 import sys
 import threading
 import time
+import wave
 
 from brain import Brain
 from call import CallServer
@@ -20,7 +21,10 @@ CONFIRM_TTL = 5 * 60
 MAX_VOICE_SECONDS = 5 * 60
 MAX_SPOKEN_CHARS = 1500
 ALERT_FRESH_SEC = 120
-ACK_REFIRE = (3, 10)  # seconds after answering  # an alert call answered later than this doesn't count as "I'm on it"
+ACK_REFIRE = (3, 10)  # seconds after answering
+PHONE_APP = os.environ.get("SIFIS_PHONE_APP", "14dfab80_sifis_phone")
+SHARE_DIR = os.environ.get("SIFIS_SHARE_DIR", "/share/sifis")
+ALERT_PROMPT = "Sifis here, with an alert from home. Press 1 to hear it."
 
 
 def log(msg):
@@ -92,8 +96,11 @@ class Sifis:
             log(f"ignored button press from user {user}")
             return
         verb, _, cid = (cq.get("data") or "").partition(":")
-        action = self.pending.pop(cid, None)
         chat, mid = msg.get("chat", {}).get("id"), msg.get("message_id")
+        if verb == "phoneunlock":
+            self.reopen_phone_line(cq, chat, mid, msg)
+            return
+        action = self.pending.pop(cid, None)
         if not action or action["expires"] < time.time():
             self.tg.answer_callback(cq["id"], "Expired")
             self.tg.edit(chat, mid, (msg.get("text") or "") + "\n(expired; ask again)")
@@ -195,6 +202,8 @@ class Sifis:
                 continue
             if isinstance(cmd, dict) and cmd.get("cmd") == "alert":
                 self.on_alert(cmd)
+            elif isinstance(cmd, dict) and cmd.get("cmd") == "notify":
+                self.on_notify(cmd)
             else:
                 log("ignored a stdin command")
 
@@ -215,6 +224,50 @@ class Sifis:
                 self.tg.send(self.chat_id, f"🚨 {alert['title']}\n{alert['message']}\n(calling you now)")
             except Exception as e:
                 log(f"couldn't post the alert to Telegram: {type(e).__name__}")
+
+    def on_notify(self, cmd):
+        """A message from Home Assistant for the owner, e.g. a wrong PIN on the phone line."""
+        text = str(cmd.get("text") or "").strip()
+        if not text or not self.chat_id:
+            return
+        buttons = None
+        if cmd.get("unlock_button"):
+            buttons = [[{"text": "Re-enable calls", "callback_data": "phoneunlock:"}]]
+        try:
+            self.tg.send(self.chat_id, text, buttons=buttons)
+        except Exception as e:
+            log(f"couldn't post a notice to Telegram: {type(e).__name__}")
+
+    def reopen_phone_line(self, cq, chat, mid, msg):
+        try:
+            self.ha.call_service("hassio", "app_stdin", {"app": PHONE_APP, "input": {"cmd": "pin_reset"}})
+        except Exception as e:
+            self.tg.answer_callback(cq["id"], "Failed")
+            self.tg.send(chat, f"Couldn't re-enable calls ({type(e).__name__}). "
+                               "Restarting the Sifis Phone app does not clear the lock; try the button again.")
+            log(f"phone unlock failed: {type(e).__name__}: {e}")
+            return
+        self.tg.answer_callback(cq["id"], "Calls re-enabled")
+        self.tg.edit(chat, mid, (msg.get("text") or "") + "\n\n✅ Calls re-enabled.")
+        log("phone line re-enabled from Telegram")
+
+    def write_alert_prompt(self):
+        """Record the "press 1" prompt in Sifis's voice for the phone app to play on alert calls."""
+        path = os.path.join(SHARE_DIR, "alert-prompt.wav")
+        try:
+            pcm = voice.to_pcm8k(self.ha.text_to_speech(
+                self.tts_engine, ALERT_PROMPT, self.tts_language, self.tts_voice, self.say_name))
+            os.makedirs(SHARE_DIR, exist_ok=True)
+            tmp = path + ".tmp"
+            with wave.open(tmp, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(8000)
+                w.writeframes(pcm)
+            os.replace(tmp, path)
+            log("alert-call prompt recorded")
+        except Exception as e:
+            log(f"couldn't record the alert-call prompt (the phone uses a stock one): {type(e).__name__}: {e}")
 
     def cached_speech(self, text):
         with self.alerts_lock:
@@ -272,6 +325,7 @@ class Sifis:
 
     def run(self):
         threading.Thread(target=self.read_stdin, daemon=True).start()
+        threading.Thread(target=self.write_alert_prompt, daemon=True).start()
         if self.owner:
             try:
                 CallServer(self).start()

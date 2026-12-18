@@ -1,7 +1,7 @@
 name: Sifis Phone
-version: "0.3.1"
+version: "0.4.0"
 slug: sifis_phone
-description: A small phone system (Asterisk) so you can call Sifis, and Sifis can call you, over Tailscale.
+description: A small phone system (Asterisk) so you can call Sifis, and Sifis can call you, over a VoIP.ms number (or Tailscale).
 url: https://github.com/cpapakon/sifis-ha-app
 arch:
   - amd64
@@ -12,11 +12,23 @@ boot: auto
 host_network: true
 stdin: true
 homeassistant_api: true
+map:
+  - share:ro
 options:
+  voipms_server: toronto1.voip.ms
+  voipms_username: ""
+  voipms_password: ""
+  mobile_number: ""
+  call_pin: ""
   phone_password: ""
   debug_sip: false
   sifis_host: 14dfab80-sifis
 schema:
-  phone_password: password
+  voipms_server: str
+  voipms_username: str?
+  voipms_password: password?
+  mobile_number: str?
+  call_pin: password?
+  phone_password: password?
   debug_sip: bool
   sifis_host: str

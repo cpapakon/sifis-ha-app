@@ -53,3 +53,13 @@ Sifis posts it to Telegram and waits for the Sifis Phone app to ring you.
 If you pick up (within 2 minutes), Sifis reads the alert out, fires
 `sifis_alert_answered` (with the tag) and sends the alert's "I'm on it" action
 (`mobile_app_notification_action` with the `ack` id), then keeps talking with you.
+
+## Phone line notices
+
+Home Assistant can send Sifis a message for you on Telegram through the app's
+stdin: `{"cmd": "notify", "text": "...", "unlock_button": true}`. The Sifis Phone
+app uses this for wrong PINs; `unlock_button` adds a **Re-enable calls** button
+that clears a wrong-PIN lock on the phone line.
+
+Sifis also records the "press 1" prompt for alert calls in its own voice
+(`/share/sifis/alert-prompt.wav`) when it starts.
