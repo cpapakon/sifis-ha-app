@@ -107,5 +107,7 @@ def _split_ands(text):
     # ", and the ..." starts a clause; "A, B, and C" is a list and is left alone
     text = re.sub(r"\s*[,;]\s+and\s+(?=(?:the\b|" + pron + r"))(\w)", cap, text, flags=re.IGNORECASE)
     text = re.sub(r"\s+and\s+(?=" + pron + r")(\w)", cap, text, flags=re.IGNORECASE)
+    # "It is seventy two" lost its "is"; "It's seventy two" came through clean
+    text = re.sub(r"\b([Ii])t is\b", r"\1t's", text)
     text = re.sub(r"\band\b", "ahnd", text)
     return re.sub(r"\bAnd\b", "Ahnd", text)
