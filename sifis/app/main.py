@@ -12,7 +12,6 @@ from brain import Brain
 from call import CallServer
 from ha import HomeAssistant
 from memory import Memory
-from speech import speakable
 from telegram import Telegram
 from tools import Toolbox
 import voice
@@ -247,13 +246,13 @@ class Sifis:
 
     # --- speech check: how does Sifis sound on the phone? ------------------------
 
-    def hear_back(self, text, pcm8k):
+    def hear_back(self, text, pcm8k, tag=""):
         """Transcribe phone-quality audio of Sifis and log it next to what he meant to say."""
         try:
             heard = self.ha.speech_to_text(self.stt_engine, voice.pcm8k_to_pcm16k(pcm8k), self.language)
         except Exception as e:
             heard = f"(speech-to-text failed: {type(e).__name__})"
-        log(f"speech check | meant: {text!r} | tts got: {speakable(text)!r} | heard: {heard!r}")
+        log(f"speech check{' [' + tag + ']' if tag else ''} | meant: {text!r} | heard: {heard!r}")
         return heard
 
     def check_call_speech(self, spoken):
@@ -281,17 +280,19 @@ class Sifis:
         for text in [str(t) for t in texts][:20]:
             try:
                 # "voice"/"language" try another voice without changing the settings
-                audio = self.ha.text_to_speech(self.tts_engine, text,
+                audio = self.ha.text_to_speech(cmd.get("engine") or self.tts_engine, text,
                                                cmd.get("language") or self.tts_language,
                                                cmd.get("voice") or self.tts_voice,
                                                cmd.get("say_name", self.say_name))
-                heard = self.hear_back(text, voice.to_pcm8k(audio))
+                heard = self.hear_back(text, voice.to_pcm8k(audio),
+                                       " ".join(str(x) for x in (cmd.get("engine"), cmd.get("label") or cmd.get("voice")) if x))
             except Exception as e:
                 log(f"speech check failed: {type(e).__name__}: {e}")
                 continue
             if cmd.get("send") and self.chat_id:
                 try:
-                    who = cmd.get("voice") or self.tts_voice or "default voice"
+                    who = " ".join(x for x in (cmd.get("engine"), cmd.get("label") or cmd.get("voice")) if x) \
+                        or self.tts_voice or "default voice"
                     self.tg.send(self.chat_id, f"🔊 Speech check ({who})\nMeant: {text}\nHeard: {heard}")
                     self.tg.send_voice(self.chat_id, voice.to_ogg_opus(audio))
                 except Exception as e:

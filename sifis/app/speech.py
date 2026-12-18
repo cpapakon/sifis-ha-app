@@ -77,7 +77,7 @@ def _number_parts(sign, whole, frac):
     return words
 
 
-def speakable(text):
+def speakable(text, greek_voice=False):
     text = _EMOJI.sub(" ", text)
     text = re.sub(r"[*_#`]+", "", text)                     # markdown
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)          # 1,200 -> 1200
@@ -91,7 +91,8 @@ def speakable(text):
     text = re.sub(r"(\d+)(?:\.(\d+))?",                    # digits glued to other text
                   lambda m: " " + _number_parts("", m.group(1), m.group(2)) + " ", text)
     text = re.sub(r" +([.,;:!?])", r"\1", text)
-    text = _split_ands(text)
+    if greek_voice:
+        text = _split_ands(text)
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
