@@ -280,15 +280,19 @@ class Sifis:
         texts = cmd.get("texts") or ([cmd["text"]] if cmd.get("text") else [ALERT_PROMPT])
         for text in [str(t) for t in texts][:20]:
             try:
-                audio = self.ha.text_to_speech(self.tts_engine, text, self.tts_language,
-                                               self.tts_voice, self.say_name)
+                # "voice"/"language" try another voice without changing the settings
+                audio = self.ha.text_to_speech(self.tts_engine, text,
+                                               cmd.get("language") or self.tts_language,
+                                               cmd.get("voice") or self.tts_voice,
+                                               cmd.get("say_name", self.say_name))
                 heard = self.hear_back(text, voice.to_pcm8k(audio))
             except Exception as e:
                 log(f"speech check failed: {type(e).__name__}: {e}")
                 continue
             if cmd.get("send") and self.chat_id:
                 try:
-                    self.tg.send(self.chat_id, f"🔊 Speech check\nMeant: {text}\nHeard: {heard}")
+                    who = cmd.get("voice") or self.tts_voice or "default voice"
+                    self.tg.send(self.chat_id, f"🔊 Speech check ({who})\nMeant: {text}\nHeard: {heard}")
                     self.tg.send_voice(self.chat_id, voice.to_ogg_opus(audio))
                 except Exception as e:
                     log(f"couldn't post the speech check: {type(e).__name__}")
