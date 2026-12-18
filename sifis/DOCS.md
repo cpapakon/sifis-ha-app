@@ -63,3 +63,12 @@ that clears a wrong-PIN lock on the phone line.
 
 Sifis also records the "press 1" prompt for alert calls in its own voice
 (`/share/sifis/alert-prompt.wav`) when it starts.
+
+## Speech check
+
+To hear how Sifis sounds on a call, send the app's stdin
+`{"cmd": "speechcheck", "texts": ["Press one to hear the alert."], "send": true}`.
+Sifis speaks each text at phone quality, transcribes it back with speech-to-text,
+and logs what he meant next to what was heard. With `send`, he also posts both and
+the audio to Telegram. After every call he keeps a recording of his own side of it
+(not yours) in `/share/sifis/last-call.wav` and logs the same check for each thing he said.

@@ -12,6 +12,7 @@ from brain import Brain
 from call import CallServer
 from ha import HomeAssistant
 from memory import Memory
+from speech import speakable
 from telegram import Telegram
 from tools import Toolbox
 import voice
@@ -208,6 +209,8 @@ class Sifis:
                 self.on_alert(cmd)
             elif isinstance(cmd, dict) and cmd.get("cmd") == "notify":
                 self.on_notify(cmd)
+            elif isinstance(cmd, dict) and cmd.get("cmd") == "speechcheck":
+                threading.Thread(target=self.on_speech_check, args=(cmd,), daemon=True).start()
             else:
                 log("ignored a stdin command")
 
@@ -241,6 +244,54 @@ class Sifis:
             self.tg.send(self.chat_id, text, buttons=buttons)
         except Exception as e:
             log(f"couldn't post a notice to Telegram: {type(e).__name__}")
+
+    # --- speech check: how does Sifis sound on the phone? ------------------------
+
+    def hear_back(self, text, pcm8k):
+        """Transcribe phone-quality audio of Sifis and log it next to what he meant to say."""
+        try:
+            heard = self.ha.speech_to_text(self.stt_engine, voice.pcm8k_to_pcm16k(pcm8k), self.language)
+        except Exception as e:
+            heard = f"(speech-to-text failed: {type(e).__name__})"
+        log(f"speech check | meant: {text!r} | tts got: {speakable(text)!r} | heard: {heard!r}")
+        return heard
+
+    def check_call_speech(self, spoken):
+        """After a call: keep a recording of Sifis's side and check each thing he said."""
+        try:
+            os.makedirs(SHARE_DIR, exist_ok=True)
+            gap = b"\0" * 8000  # 0.5 s between utterances
+            path = os.path.join(SHARE_DIR, "last-call.wav")
+            with wave.open(path + ".tmp", "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(8000)
+                w.writeframes(gap.join(pcm for _, pcm in spoken))
+            os.replace(path + ".tmp", path)
+        except Exception as e:
+            log(f"couldn't save the call recording: {type(e).__name__}")
+        for text, pcm in spoken:
+            if len(pcm) > 2 * 8000 // 2:  # skip anything under half a second
+                self.hear_back(text, pcm)
+
+    def on_speech_check(self, cmd):
+        """stdin {"cmd": "speechcheck", "texts": [...], "send": true}: speak each text as on a call,
+        transcribe it back, and (with send) post both plus the audio to Telegram."""
+        texts = cmd.get("texts") or ([cmd["text"]] if cmd.get("text") else [ALERT_PROMPT])
+        for text in [str(t) for t in texts][:20]:
+            try:
+                audio = self.ha.text_to_speech(self.tts_engine, text, self.tts_language,
+                                               self.tts_voice, self.say_name)
+                heard = self.hear_back(text, voice.to_pcm8k(audio))
+            except Exception as e:
+                log(f"speech check failed: {type(e).__name__}: {e}")
+                continue
+            if cmd.get("send") and self.chat_id:
+                try:
+                    self.tg.send(self.chat_id, f"🔊 Speech check\nMeant: {text}\nHeard: {heard}")
+                    self.tg.send_voice(self.chat_id, voice.to_ogg_opus(audio))
+                except Exception as e:
+                    log(f"couldn't post the speech check: {type(e).__name__}")
 
     def reopen_phone_line(self, cq, chat, mid, msg):
         try:

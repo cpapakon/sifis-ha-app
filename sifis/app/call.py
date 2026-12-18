@@ -55,6 +55,7 @@ class Call:
         self.sifis = sifis
         self.frames = queue.Queue()
         self.closed = threading.Event()
+        self.spoken = []  # (text, 8 kHz PCM) of everything Sifis said, for the speech check
         self.send_lock = threading.Lock()
         self.uuid = None
 
@@ -119,6 +120,7 @@ class Call:
         if pcm is None:
             audio = s.ha.text_to_speech(s.tts_engine, text, s.tts_language, s.tts_voice, s.say_name)
             pcm = voice.to_pcm8k(audio)
+        self.spoken.append((text, pcm))
         self.play(pcm)
 
     def _drain(self):
@@ -215,6 +217,9 @@ class Call:
             except OSError:
                 pass
             log(f"ended after {int(time.monotonic() - started)} s")
+            if self.spoken and hasattr(self.sifis, "check_call_speech"):
+                threading.Thread(target=self.sifis.check_call_speech, args=(self.spoken,),
+                                 daemon=True).start()
 
 
 class CallServer:
