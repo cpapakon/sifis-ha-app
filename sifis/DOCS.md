@@ -25,9 +25,14 @@ The token and key are stored only in this app's configuration on your Home Assis
   (who is home, what is open or unlocked, active leak/smoke/gas alarms).
 - Run at once: lights, fans, media players, scenes, blinds and shades, and the
   thermostat within comfort limits.
-- Ask first, with a Confirm button only you can press: locks, the alarm, valves,
-  switches, and garage doors, gates and doors.
-- Refuse everything else, including scripts and automations.
+- Open or close the west and east garage doors at once, with no confirmation. The
+  openers toggle, so Sifis reads the door sensor first, presses only if the door
+  isn't already where you asked, and tells you in Telegram if it didn't move.
+- Ask first, with a Telegram Confirm button only you can press: locks, the alarm,
+  valves, switches, scripts, buttons, automations, gate or door covers, and any
+  other action on an entity that isn't in the run-at-once list.
+- Refuse system actions: updates, and anything that deletes, removes, reloads,
+  restarts, reboots, installs or resets.
 - Listen to voice notes: Home Assistant's speech-to-text transcribes them, Sifis
   shows the transcript with its answer, and speaks the answer back as a voice note.
 - Answer the phone: with the Sifis Phone app installed, dial 100 and talk to Sifis.

@@ -5,6 +5,8 @@ but only what these tables allow is carried out, and risky actions wait
 for a confirm button that only the owner can press.
 """
 
+import threading
+import time
 import json
 
 # Domains and services Sifis may run straight away.
@@ -31,10 +33,29 @@ CONFIRM = {
 }
 RISKY_COVER_CLASSES = {"garage", "gate", "door"}
 
+# Anything else on an entity also goes to the owner's Confirm button, except these.
+NEVER_DOMAINS = {"update"}
+NEVER_WORDS = ("delete", "remove", "reload", "restart", "reboot", "shutdown", "install",
+               "factory", "reset", "purge", "uninstall")
+
+# Garage doors: the openers are pulse scripts (one press opens or closes, like the wall
+# button), so Sifis drives them only through the garage_door tool, which checks the door
+# sensor first. No confirmation, by the owner's choice.
+GARAGE_DOORS = {
+    "west": {"pulse": "script.garage_west_pulse", "relay": "switch.relay_switch_1",
+             "sensor": "binary_sensor.west_garage_door_status", "name": "west garage door"},
+    "east": {"pulse": "script.garage_east_pulse", "relay": "switch.relay_switch_2",
+             "sensor": "binary_sensor.east_garage_door_status", "name": "east garage door"},
+}
+GARAGE_ENTITIES = {e for d in GARAGE_DOORS.values() for e in (d["pulse"], d["relay"])}
+GARAGE_WAIT_SEC = 10
+GARAGE_CHECK_SEC = 45
+
 # Data keys the model may pass along with a service call.
 ALLOWED_DATA = {"brightness_pct", "color_temp_kelvin", "rgb_color", "percentage",
                 "volume_level", "is_volume_muted", "temperature", "target_temp_low",
-                "target_temp_high", "hvac_mode", "position", "transition"}
+                "target_temp_high", "hvac_mode", "position", "transition",
+                "value", "option"}
 
 CLIMATE_LIMITS = {"°F": (60, 80), "°C": (15, 27)}
 
@@ -96,10 +117,10 @@ TOOLS = [
         "name": "control",
         "description": (
             "Run a Home Assistant action on one entity, e.g. light.turn_on. Lights, fans, media, "
-            "scenes, blinds and climate (within comfort limits) run at once. Locks, the alarm, "
-            "valves, switches and garage doors/gates send the owner a Confirm button instead and "
-            "only run if they press it; tell them it is waiting for their confirmation. Anything "
-            "else is refused."
+            "scenes, blinds and climate (within comfort limits) run at once. Most other actions "
+            "(locks, the alarm, valves, switches, scripts, buttons, ...) send the owner a Confirm "
+            "button in Telegram instead and only run if they press it; tell them it is waiting for "
+            "their confirmation. A few system actions are refused. Garage doors: use garage_door."
         ),
         "input_schema": {
             "type": "object",
@@ -109,6 +130,23 @@ TOOLS = [
                 "data": {"type": "object", "description": "Optional extra data, e.g. {\"brightness_pct\": 40}."},
             },
             "required": ["entity_id", "service"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "garage_door",
+        "description": (
+            "Open or close the west or east garage door. Runs at once, no confirmation. It checks "
+            "the door sensor first (the opener toggles, so it won't press if the door is already "
+            "where asked) and reports whether the door moved."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "door": {"type": "string", "enum": ["west", "east"]},
+                "action": {"type": "string", "enum": ["open", "close"]},
+            },
+            "required": ["door", "action"],
             "additionalProperties": False,
         },
     },
@@ -151,8 +189,9 @@ def _short(s):
 
 
 class Toolbox:
-    def __init__(self, ha, memory, request_confirmation):
+    def __init__(self, ha, memory, request_confirmation, notify=None):
         self.ha = ha
+        self.notify = notify or (lambda text: None)
         self.memory = memory
         self.request_confirmation = request_confirmation
         self._temp_unit = None
@@ -243,6 +282,8 @@ class Toolbox:
         if "." not in entity_id:
             return "refuse", "not an entity id"
         domain = entity_id.split(".")[0]
+        if entity_id in GARAGE_ENTITIES:
+            return "refuse", "use the garage_door tool for the garage doors"
         bad = set(data) - ALLOWED_DATA
         if bad:
             return "refuse", f"data keys not allowed: {sorted(bad)}"
@@ -261,7 +302,9 @@ class Toolbox:
             return "run", ""
         if service in CONFIRM.get(domain, set()):
             return "confirm", f"{domain} actions need confirmation"
-        return "refuse", f"{domain}.{service} is not on Sifis's allow-list"
+        if domain in NEVER_DOMAINS or any(w in service.lower() for w in NEVER_WORDS):
+            return "refuse", f"{domain}.{service} is a system action Sifis may not run"
+        return "confirm", f"{domain}.{service} isn't on the run-at-once list, so it needs confirmation"
 
     def t_control(self, entity_id, service, data=None):
         data = dict(data or {})
@@ -279,6 +322,38 @@ class Toolbox:
         self.ha.call_service(domain, service, {"entity_id": entity_id, **data})
         new = self.ha.state(entity_id)
         return {"done": f"{domain}.{service}", "entity_id": entity_id, "state_now": new["state"]}
+
+    def t_garage_door(self, door, action):
+        g = GARAGE_DOORS.get(door)
+        if not g or action not in ("open", "close"):
+            return {"refused": "door must be west or east, action open or close"}
+        want = "on" if action == "open" else "off"
+        now = self.ha.state(g["sensor"])["state"]
+        if now not in ("on", "off"):
+            return {"refused": f"the {g['name']} sensor reads {now}, so I can't tell where the "
+                               "door is; not pressing the opener blind"}
+        if now == want:
+            return {"done": f"nothing to do: the {g['name']} is already {action}{'d' if action == 'close' else ''}"}
+        self.ha.call_service("script", "turn_on", {"entity_id": g["pulse"]})
+        for _ in range(GARAGE_WAIT_SEC):
+            time.sleep(1)
+            if self.ha.state(g["sensor"])["state"] == want:
+                return {"done": f"the {g['name']} is {'open' if want == 'on' else 'closed'}"}
+        threading.Thread(target=self._garage_follow_up, args=(g, action, want), daemon=True).start()
+        return {"done": f"pressed the {g['name']} opener; the sensor hasn't confirmed {action} yet "
+                        f"(closing can take a while). I'll message the owner in Telegram if it "
+                        f"doesn't {action}."}
+
+    def _garage_follow_up(self, g, action, want):
+        time.sleep(GARAGE_CHECK_SEC - GARAGE_WAIT_SEC)
+        try:
+            st = self.ha.state(g["sensor"])["state"]
+        except Exception:
+            st = "unknown"
+        if st != want:
+            self.notify(f"⚠️ I pressed the {g['name']} opener to {action} it, but its sensor still "
+                        f"reads {'open' if st == 'on' else 'closed' if st == 'off' else st} after "
+                        f"{GARAGE_CHECK_SEC} s. Please check it.")
 
     # --- memory -----------------------------------------------------------
 

@@ -66,7 +66,7 @@ class Sifis:
         self.alerts = []  # recent alerts from Home Assistant, waiting for Chris to answer the call
         self.alerts_lock = threading.Lock()
         self.speech_cache = {}  # announcement text -> 8 kHz call audio, made ahead of time
-        self.toolbox = Toolbox(self.ha, self.memory, self.request_confirmation)
+        self.toolbox = Toolbox(self.ha, self.memory, self.request_confirmation, self.notify_owner)
         tz = self.ha.config().get("time_zone", "UTC")
         self.brain = Brain(
             api_key=opts["anthropic_api_key"],
@@ -83,6 +83,14 @@ class Sifis:
             return self.brain.ask(text, voice=voice, call=call)
 
     # --- confirmations ------------------------------------------------------
+
+    def notify_owner(self, text):
+        if not self.chat_id:
+            return
+        try:
+            self.tg.send(self.chat_id, text)
+        except Exception as e:
+            log(f"couldn't message the owner: {type(e).__name__}")
 
     def request_confirmation(self, entity_id, service, data, label):
         cid = secrets.token_hex(6)
