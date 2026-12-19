@@ -74,3 +74,16 @@ the audio to Telegram. Add `"engine"` (a TTS entity such as an ElevenLabs one), 
 try another
 voice without changing the settings. After every call he keeps a recording of his own side of it
 (not yours) in `/share/sifis/last-call.wav` and logs the same check for each thing he said.
+
+## Daily house status
+
+Home Assistant's 7:30 "Daily Home Status" automation writes one line to this
+app's stdin:
+
+    {"cmd": "daily_status", "summary": "All clear", "report": "..."}
+
+Sifis saves it to `/share/sifis/daily-status.json` and publishes it as
+`sensor.orangewood_daily_status`: the state is the short summary, and the
+`report` attribute holds the full text (`generated` is when, in UTC). A sensor
+set this way is lost when Home Assistant restarts, so Sifis checks every five
+minutes and puts it back from the saved file. The morning brief reads it.

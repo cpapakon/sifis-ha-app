@@ -40,6 +40,9 @@ class HomeAssistant:
     def call_service(self, domain, service, data):
         return self._post(f"/services/{domain}/{service}", data)
 
+    def set_state(self, entity_id, state, attributes=None):
+        return self._post(f"/states/{entity_id}", {"state": state, "attributes": attributes or {}})
+
     def fire_event(self, event_type, data=None):
         return self._post(f"/events/{event_type}", data or {})
 

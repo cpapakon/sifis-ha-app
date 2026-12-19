@@ -24,6 +24,8 @@ ALERT_FRESH_SEC = 120
 ACK_REFIRE = (3, 10)  # seconds after answering
 PHONE_APP = os.environ.get("SIFIS_PHONE_APP", "14dfab80_sifis_phone")
 SHARE_DIR = os.environ.get("SIFIS_SHARE_DIR", "/share/sifis")
+DAILY_STATUS_FILE = os.path.join(SHARE_DIR, "daily-status.json")
+DAILY_STATUS_ENTITY = "sensor.orangewood_daily_status"
 # Short sentences (each full stop is a pause) and "one" spelled out: the Greek
 # voice read "1" in Greek, which made the prompt hard to understand.
 ALERT_PROMPT = "Sifis here. ... There is an alert from home. ... Press one to hear the alert."
@@ -208,6 +210,8 @@ class Sifis:
                 self.on_alert(cmd)
             elif isinstance(cmd, dict) and cmd.get("cmd") == "notify":
                 self.on_notify(cmd)
+            elif isinstance(cmd, dict) and cmd.get("cmd") == "daily_status":
+                self.on_daily_status(cmd)
             elif isinstance(cmd, dict) and cmd.get("cmd") == "speechcheck":
                 threading.Thread(target=self.on_speech_check, args=(cmd,), daemon=True).start()
             else:
@@ -243,6 +247,49 @@ class Sifis:
             self.tg.send(self.chat_id, text, buttons=buttons)
         except Exception as e:
             log(f"couldn't post a notice to Telegram: {type(e).__name__}")
+
+    # --- daily house status, kept in a sensor for the morning brief -------------
+
+    def on_daily_status(self, cmd):
+        """Home Assistant's 7:30 house check: save it and publish it as a sensor."""
+        status = {"summary": str(cmd.get("summary") or "")[:250],
+                  "report": str(cmd.get("report") or ""),
+                  "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        try:
+            os.makedirs(os.path.dirname(DAILY_STATUS_FILE), exist_ok=True)
+            with open(DAILY_STATUS_FILE, "w") as f:
+                json.dump(status, f)
+        except OSError as e:
+            log(f"couldn't save the daily status: {e}")
+        self.publish_daily_status(status)
+        log(f"daily status: {status['summary']}")
+
+    def publish_daily_status(self, status):
+        try:
+            self.ha.set_state(DAILY_STATUS_ENTITY, status["summary"] or "unknown", {
+                "friendly_name": "Orangewood daily status",
+                "icon": "mdi:home-heart",
+                "report": status["report"],
+                "generated": status["generated"]})
+            return True
+        except Exception as e:
+            log(f"couldn't publish the daily status: {type(e).__name__}")
+            return False
+
+    def keep_daily_status(self):
+        """A sensor set over the API is lost when Home Assistant restarts: put it back."""
+        while True:
+            try:
+                with open(DAILY_STATUS_FILE) as f:
+                    status = json.load(f)
+                try:
+                    self.ha.state(DAILY_STATUS_ENTITY)
+                except Exception:
+                    if self.publish_daily_status(status):
+                        log("daily status sensor restored")
+            except (OSError, ValueError):
+                pass
+            time.sleep(300)
 
     # --- speech check: how does Sifis sound on the phone? ------------------------
 
@@ -387,6 +434,7 @@ class Sifis:
     def run(self):
         threading.Thread(target=self.read_stdin, daemon=True).start()
         threading.Thread(target=self.write_alert_prompt, daemon=True).start()
+        threading.Thread(target=self.keep_daily_status, daemon=True).start()
         if self.owner:
             try:
                 CallServer(self).start()
